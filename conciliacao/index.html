@@ -41,10 +41,14 @@
   h2.secao { font-size:17px; margin:22px 0 8px; }
   h2.secao:first-child { margin-top:4px; }
   .anterior { color:var(--cinza); font-size:14px; white-space:nowrap; }
+  .anterior input[type=checkbox] { vertical-align:middle; margin-right:6px; }
   .zero { color:#b91c1c !important; font-weight:bold; }
+  .obsant { margin-top:4px; font-size:13px; color:#92400e; background:#fef3c7; border-radius:6px; padding:3px 8px; display:inline-block; }
   td.link { white-space:nowrap; }
   a.site { font-size:13px; text-decoration:none; background:#e8eefc; color:#1e40af; padding:4px 8px; border-radius:6px; white-space:nowrap; }
   .salvo { font-size:12px; color:var(--verde); }
+  .rolar { overflow-x:auto; border-radius:10px; }
+  table.planilha th, table.planilha td { font-size:13px; padding:7px 6px; white-space:nowrap; }
   .vazio { padding:30px; text-align:center; color:var(--cinza); background:#fff; border-radius:10px; }
 </style>
 </head>
@@ -91,7 +95,7 @@
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   const $ = (id) => document.getElementById(id);
-  let itens = [], lancAtual = {}, lancAnterior = {};
+  let itens = [], lancAtual = {}, lancAnterior = {}, anoVals = {};
 
   // Abas da página. Cada aba junta um ou mais grupos da tabela "itens".
   const ABAS = [
@@ -100,6 +104,9 @@
     { nome: 'Imóveis e condomínios', grupos: ['Imóveis e condomínios'] },
     { nome: 'Débitos e certidões', grupos: ['Consultas – Pref. Cariacica', 'Consultas – Pref. Vila Velha', 'Consultas – Pref. Vitória', 'Consultas – Cartórios de protesto', 'Consultas – Justiças'] }
   ];
+  // Aba 5: todos os itens com os valores de janeiro a dezembro do ano escolhido.
+  ABAS.push({ nome: 'Planilha', grupos: ABAS.flatMap(a => a.grupos), planilha: true });
+  const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
   let abaAtual = 0;
   try { abaAtual = Number(localStorage.getItem('conc_aba')) || 0; } catch (e) {}
   // Conferência de saldo: só o ✓ (sem valor). Dupla: mostra o valor do mês anterior e pede o deste mês.
@@ -163,6 +170,16 @@
       return;
     }
     itens = ri.data;
+    // Valores do ano inteiro para a aba Planilha (lidos em blocos de 1000).
+    const ano = m.slice(0, 4);
+    anoVals = {};
+    for (let ini = 0; ; ini += 1000) {
+      const { data, error } = await sb.from('lancamentos').select('item_id,mes,valor')
+        .gte('mes', ano + '-01-01').lte('mes', ano + '-12-01').order('item_id').order('mes').range(ini, ini + 999);
+      if (error || !data) break;
+      data.forEach(l => { (anoVals[l.item_id] ||= {})[Number(l.mes.slice(5, 7))] = l.valor; });
+      if (data.length < 1000) break;
+    }
     lancAtual = {}; lancAnterior = {};
     rl.data.forEach(l => {
       if (l.mes === mesParaData(m)) lancAtual[l.item_id] = l;
@@ -179,6 +196,7 @@
   function atualizarResumo() {
     $('abas').innerHTML = ABAS.map((a, n) => {
       const its = itensDaAba(n), falta = its.filter(i => !lancAtual[i.id]?.feito).length;
+      if (a.planilha) return `<button class="aba ${n === abaAtual ? 'ativa' : ''}" data-n="${n}">${n + 1} - ${a.nome}</button>`;
       return `<button class="aba ${n === abaAtual ? 'ativa' : ''}" data-n="${n}">${n + 1} - ${a.nome}${falta ? `<span class="cont">${falta}</span>` : ' ✓'}</button>`;
     }).join('');
     document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () => {
@@ -186,6 +204,10 @@
       try { localStorage.setItem('conc_aba', abaAtual); } catch (e) {}
       desenhar();
     }));
+    if (ABAS[abaAtual].planilha) {
+      $('resumo').innerHTML = `<b>Planilha ${$('mes').value.slice(0, 4)}:</b> valores de janeiro a dezembro. Para ver outro ano, troque o mês lá em cima.`;
+      return;
+    }
     const its = itensDaAba(abaAtual), feitos = its.filter(i => lancAtual[i.id]?.feito).length;
     const total = itens.filter(i => lancAtual[i.id]?.feito).length;
     $('resumo').innerHTML = `<b>${ABAS[abaAtual].nome}:</b> ${feitos} de ${its.length} conferidos.` +
@@ -200,6 +222,7 @@
       return;
     }
     atualizarResumo();
+    if (ABAS[abaAtual].planilha) { desenharPlanilha(); return; }
     const soPendentes = $('filtro').value === 'pendentes';
     let html = '';
     ABAS[abaAtual].grupos.forEach(g => {
@@ -211,11 +234,18 @@
       const linhas = its.map(i => {
         const a = lancAtual[i.id] || {}, p = lancAnterior[i.id] || {};
         const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
-        const caixa = `<td style="text-align:center"><input type="checkbox" ${a.feito ? 'checked' : ''}${tipo === 'despesa' && i.checagem === 'simples' ? ' title="verificado"' : ''}></td>`;
+        const box = `<input type="checkbox" ${a.feito ? 'checked' : ''}>`;
+        // Despesa simples: o box fica ao lado do valor do mês anterior ("vi que foi pago") e o mês atual fica sem box.
+        const simplesDesp = tipo === 'despesa' && i.checagem === 'simples';
+        const caixa = `<td style="text-align:center">${simplesDesp ? '' : box}</td>`;
         let meio = '';
         if (tipo === 'despesa') {
+          // Regra: 0 com box marcado = zero mesmo (sem comprovante), fica cinza.
+          // 0 sem box marcado = não pago, fica vermelho para chamar atenção.
           const pago = p.valor != null && Number(p.valor) !== 0;
-          meio = `<td class="anterior${pago ? '' : ' zero'}" style="text-align:right">${pago ? moeda(p.valor) : '0,00'}</td>`;
+          const zeroOk = !pago && p.feito;
+          const valor = `<span class="${pago || zeroOk ? '' : 'zero'}">${pago ? moeda(p.valor) : '0,00'}</span>`;
+          meio = `<td class="anterior" style="text-align:right">${simplesDesp ? box + ' ' : ''}${valor}</td>`;
         } else if (tipo === 'geral') {
           const ant = pedeValor(i) ? moeda(p.valor) : (p.feito ? '✓ feito' : '–');
           const campo = pedeValor(i)
@@ -225,7 +255,7 @@
         }
         return `<tr class="${a.feito ? 'feito' : 'pendente'}" data-id="${i.id}">
           <td class="num">${i.id}</td>
-          <td>${esc(i.nome)}</td>
+          <td>${esc(i.nome)}${p.obs ? `<div class="obsant">⚠ Mês anterior: ${esc(p.obs)}</div>` : ''}</td>
           <td class="link">${site}</td>
           ${meio}
           ${caixa}
@@ -234,7 +264,7 @@
       }).join('');
       let cab = '<th>Nº</th><th>Item</th><th>Link</th>';
       if (tipo === 'saldo') cab += '<th>Verificado</th>';
-      else if (tipo === 'despesa') cab += '<th style="text-align:right">Mês anterior</th><th>Comprovante</th>';
+      else if (tipo === 'despesa') cab += '<th style="text-align:right">Mês anterior</th><th>Mês atual</th>';
       else cab += `<th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th>`;
       cab += '<th>Observação</th>';
       html += `<h2 class="secao">${esc(g)}</h2><table>
@@ -249,6 +279,29 @@
       tr.querySelector('.obs').addEventListener('change', () => salvar(tr, id));
       tr.querySelector('input[type=checkbox]').addEventListener('change', () => salvar(tr, id));
     });
+  }
+
+  function desenharPlanilha() {
+    const cab = `<tr><th>Nº</th><th>Item</th><th>Link</th>${MESES.map(m => `<th style="text-align:right">${m}</th>`).join('')}<th style="text-align:right">Total</th></tr>`;
+    let html = '';
+    ABAS[abaAtual].grupos.forEach(g => {
+      const its = itens.filter(i => i.grupo === g).sort((x, y) => x.id - y.id);
+      if (!its.length) return;
+      const linhas = its.map(i => {
+        const v = anoVals[i.id] || {};
+        let soma = 0, tem = false;
+        const cels = MESES.map((_, k) => {
+          const x = v[k + 1];
+          if (x == null) return '<td></td>';
+          soma += Number(x); tem = true;
+          return `<td style="text-align:right">${moeda(x)}</td>`;
+        }).join('');
+        const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
+        return `<tr><td class="num">${i.id}</td><td>${esc(i.nome)}</td><td class="link">${site}</td>${cels}<td style="text-align:right;font-weight:bold">${tem ? moeda(soma) : ''}</td></tr>`;
+      }).join('');
+      html += `<h2 class="secao">${esc(g)}</h2><div class="rolar"><table class="planilha"><thead>${cab}</thead><tbody>${linhas}</tbody></table></div>`;
+    });
+    $('lista').innerHTML = html;
   }
 
   async function salvar(tr, id) {
