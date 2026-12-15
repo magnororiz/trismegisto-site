@@ -1,0 +1,35 @@
+# Despertador do Supabase (página /conciliacao)
+# O plano grátis do Supabase pausa o banco depois de ~7 dias sem uso.
+# Esta tarefa "toca" o banco a cada 3 dias. Ela só anota a hora do toque;
+# não lê nem mostra nenhum item da conciliação. Não mexe em nenhuma página do site.
+name: Despertador Supabase
+
+on:
+  schedule:
+    - cron: "17 11 */3 * *"   # a cada 3 dias, por volta das 8h (Brasília)
+  workflow_dispatch:           # botão "Run workflow" para rodar na mão
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tocar o banco
+        run: |
+          curl -sS --fail -X POST \
+            "https://yahupuskqqpmcsfozqvg.supabase.co/rest/v1/rpc/despertar" \
+            -H "apikey: sb_publishable_kNG2CBsDO0vYjgHw187l-w_rz47yLKJ" \
+            -H "Content-Type: application/json" \
+            -d "{}"
+          echo ""
+          echo "Banco acordado."
+
+      - name: Manter esta tarefa ligada
+        # O GitHub desliga tarefas agendadas de repositórios sem mudanças há 60 dias.
+        # Este passo reativa a própria tarefa para isso não acontecer.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/despertador.yml/enable"
