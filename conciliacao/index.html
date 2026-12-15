@@ -229,7 +229,7 @@
       const its = itens.filter(i => i.grupo === g && (!soPendentes || !lancAtual[i.id]?.feito)).sort((x, y) => x.id - y.id);
       if (!its.length) return;
       // Tipo da seção: 'saldo' (só verificado), 'despesa' (valor pago no mês anterior + comprovante) ou 'geral'.
-      const tipo = g.startsWith('Conferência de saldo') ? 'saldo' : (g === 'Despesas pessoais' ? 'despesa' : 'geral');
+      const tipo = g.startsWith('Conferência de saldo') ? 'saldo' : (['Despesas pessoais', 'Despesas Trismegisto'].includes(g) ? 'despesa' : 'geral');
       const temValor = tipo === 'geral' && its.some(pedeValor);
       const linhas = its.map(i => {
         const a = lancAtual[i.id] || {}, p = lancAnterior[i.id] || {};
