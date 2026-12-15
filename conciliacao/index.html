@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Conciliação – Trismegisto</title>
+<style>
+  :root { --verde:#1f7a4d; --amarelo:#fff6d6; --cinza:#6b7280; --borda:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: Verdana, Arial, sans-serif; background:#f6f7f9; color:#1f2937; font-size:16px; }
+  .caixa { max-width:380px; margin:12vh auto; background:#fff; padding:32px; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,.08); }
+  h1 { font-size:22px; margin:0 0 6px; }
+  .sub { color:var(--cinza); font-size:14px; margin-bottom:20px; }
+  label { display:block; font-size:14px; margin:14px 0 6px; }
+  input[type=email], input[type=password] { width:100%; padding:12px; font-size:16px; border:1px solid var(--borda); border-radius:8px; }
+  button { cursor:pointer; border:0; border-radius:8px; font-size:16px; padding:12px 18px; background:var(--verde); color:#fff; }
+  button.claro { background:#fff; color:#1f2937; border:1px solid var(--borda); }
+  .entrar { width:100%; margin-top:22px; }
+  .erro { color:#b91c1c; font-size:14px; margin-top:12px; min-height:18px; }
+  #painel { display:none; max-width:1200px; margin:0 auto; padding:20px; }
+  .topo { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  .controles { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .controles input[type=month], .controles select { padding:10px; font-size:16px; border:1px solid var(--borda); border-radius:8px; background:#fff; }
+  .resumo { background:#fff; border:1px solid var(--borda); border-radius:10px; padding:12px 16px; margin-bottom:14px; font-size:15px; }
+  table { width:100%; border-collapse:collapse; background:#fff; border-radius:10px; overflow:hidden; }
+  th, td { padding:10px 8px; border-bottom:1px solid var(--borda); text-align:left; font-size:15px; vertical-align:middle; }
+  th { background:#eef1f4; font-size:13px; text-transform:uppercase; letter-spacing:.03em; }
+  tr.pendente td { background:var(--amarelo); }
+  tr.feito td { color:var(--cinza); }
+  td.num { width:48px; text-align:center; font-weight:bold; }
+  td input.valor { width:120px; padding:8px; font-size:15px; border:1px solid var(--borda); border-radius:6px; text-align:right; }
+  td input.obs { width:100%; min-width:140px; padding:8px; font-size:14px; border:1px solid var(--borda); border-radius:6px; }
+  td input[type=checkbox] { width:22px; height:22px; }
+  .tipo { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; font-weight:bold; }
+  .tipo.dupla { background:#fde2e2; color:#991b1b; }
+  .tipo.simples { background:#e0f2e9; color:#166534; }
+  a.site { font-size:13px; text-decoration:none; background:#e8eefc; color:#1e40af; padding:4px 8px; border-radius:6px; white-space:nowrap; }
+  .salvo { font-size:12px; color:var(--verde); }
+  .vazio { padding:30px; text-align:center; color:var(--cinza); background:#fff; border-radius:10px; }
+</style>
+</head>
+<body>
+
+<!-- Tela de login: nenhum dado aqui. Os dados só chegam depois do login. -->
+<div class="caixa" id="login">
+  <h1>Conciliação</h1>
+  <div class="sub">Área restrita – Trismegisto</div>
+  <form id="formLogin">
+    <label for="email">E-mail</label>
+    <input type="email" id="email" autocomplete="username" required>
+    <label for="senha">Senha</label>
+    <input type="password" id="senha" autocomplete="current-password" required>
+    <button class="entrar" type="submit">Entrar</button>
+    <div class="erro" id="erroLogin"></div>
+  </form>
+</div>
+
+<div id="painel">
+  <div class="topo">
+    <h1>Conciliação Trismegisto</h1>
+    <div class="controles">
+      <label for="mes" style="margin:0">Mês</label>
+      <input type="month" id="mes">
+      <select id="filtro">
+        <option value="todos">Todos os itens</option>
+        <option value="pendentes">Só pendentes</option>
+      </select>
+      <button class="claro" id="sair">Sair</button>
+    </div>
+  </div>
+  <div class="resumo" id="resumo"></div>
+  <div id="lista"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // Endereço e chave PÚBLICA do cofre. Sozinha esta chave não abre nada:
+  // as regras do banco só liberam dados para o usuário logado autorizado.
+  const SUPABASE_URL = 'https://yahupuskqqpmcsfozqvg.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_kNG2CBsDO0vYjgHw187l-w_rz47yLKJ';
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const $ = (id) => document.getElementById(id);
+  let itens = [], lancAtual = {}, lancAnterior = {};
+
+  function mesParaData(m) { return m + '-01'; }
+  function mesAnterior(m) {
+    const [a, n] = m.split('-').map(Number);
+    const d = new Date(a, n - 2, 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  function moeda(v) {
+    return v == null ? '–' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function lerValor(txt) {
+    const t = String(txt).trim();
+    if (t === '') return null;
+    const n = Number(t.replace(/\./g, '').replace(',', '.'));
+    return isNaN(n) ? null : n;
+  }
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
+  // ---------- Login ----------
+  $('formLogin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('erroLogin').textContent = '';
+    const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value });
+    if (error) { $('erroLogin').textContent = 'E-mail ou senha incorretos.'; return; }
+    $('senha').value = '';
+    abrirPainel();
+  });
+
+  $('sair').addEventListener('click', async () => {
+    await sb.auth.signOut();
+    $('painel').style.display = 'none';
+    $('login').style.display = 'block';
+  });
+
+  async function abrirPainel() {
+    $('login').style.display = 'none';
+    $('painel').style.display = 'block';
+    if (!$('mes').value) {
+      const h = new Date();
+      $('mes').value = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0');
+    }
+    await carregar();
+  }
+
+  // ---------- Dados ----------
+  async function carregar() {
+    const m = $('mes').value, ant = mesAnterior(m);
+    const [ri, rl] = await Promise.all([
+      sb.from('itens').select('*').eq('ativo', true).order('id'),
+      sb.from('lancamentos').select('*').in('mes', [mesParaData(m), mesParaData(ant)])
+    ]);
+    if (ri.error || rl.error) {
+      $('lista').innerHTML = '<div class="vazio">Não foi possível carregar os dados. Saia e entre de novo.</div>';
+      return;
+    }
+    itens = ri.data;
+    lancAtual = {}; lancAnterior = {};
+    rl.data.forEach(l => {
+      if (l.mes === mesParaData(m)) lancAtual[l.item_id] = l;
+      else lancAnterior[l.item_id] = l;
+    });
+    desenhar();
+  }
+
+  function desenhar() {
+    const soPendentes = $('filtro').value === 'pendentes';
+    const feitos = itens.filter(i => lancAtual[i.id]?.feito).length;
+    $('resumo').innerHTML = `<b>${feitos}</b> de <b>${itens.length}</b> itens conferidos neste mês.` +
+      (itens.length - feitos > 0 ? ` Faltam <b>${itens.length - feitos}</b> (em amarelo).` : ' Tudo conferido.');
+
+    if (!itens.length) {
+      $('lista').innerHTML = '<div class="vazio">Nenhum item cadastrado ainda.</div>';
+      return;
+    }
+    const linhas = itens
+      .filter(i => !soPendentes || !lancAtual[i.id]?.feito)
+      .map(i => {
+        const a = lancAtual[i.id] || {}, p = lancAnterior[i.id] || {};
+        const tipo = i.checagem ? `<span class="tipo ${i.checagem}">${i.checagem === 'dupla' ? 'DUPLA' : 'SIMPLES'}</span>` : '';
+        const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
+        return `<tr class="${a.feito ? 'feito' : 'pendente'}" data-id="${i.id}">
+          <td class="num">${i.id}</td>
+          <td>${esc(i.nome)}<br>${site}</td>
+          <td>${tipo}</td>
+          <td style="text-align:right">${moeda(p.valor)}</td>
+          <td><input class="valor" inputmode="decimal" value="${a.valor != null ? moeda(a.valor) : ''}" placeholder="0,00"></td>
+          <td style="text-align:center"><input type="checkbox" ${a.feito ? 'checked' : ''}></td>
+          <td><input class="obs" value="${esc(a.obs)}" placeholder="observação"> <span class="salvo"></span></td>
+        </tr>`;
+      }).join('');
+    $('lista').innerHTML = `<table>
+      <thead><tr><th>Nº</th><th>Item</th><th>Tipo</th><th>Mês anterior</th><th>Este mês</th><th>Feito</th><th>Observação</th></tr></thead>
+      <tbody>${linhas}</tbody></table>`;
+
+    document.querySelectorAll('#lista tbody tr').forEach(tr => {
+      const id = Number(tr.dataset.id);
+      tr.querySelector('.valor').addEventListener('change', () => salvar(tr, id));
+      tr.querySelector('.obs').addEventListener('change', () => salvar(tr, id));
+      tr.querySelector('input[type=checkbox]').addEventListener('change', () => salvar(tr, id));
+    });
+  }
+
+  async function salvar(tr, id) {
+    const feito = tr.querySelector('input[type=checkbox]').checked;
+    const reg = {
+      item_id: id,
+      mes: mesParaData($('mes').value),
+      valor: lerValor(tr.querySelector('.valor').value),
+      feito,
+      pago_em: feito ? (lancAtual[id]?.pago_em || new Date().toISOString().slice(0, 10)) : null,
+      obs: tr.querySelector('.obs').value.trim() || null,
+      atualizado_em: new Date().toISOString()
+    };
+    const { data, error } = await sb.from('lancamentos').upsert(reg, { onConflict: 'item_id,mes' }).select().single();
+    const aviso = tr.querySelector('.salvo');
+    if (error) { aviso.style.color = '#b91c1c'; aviso.textContent = 'erro ao salvar'; return; }
+    lancAtual[id] = data;
+    aviso.style.color = ''; aviso.textContent = 'salvo';
+    setTimeout(() => (aviso.textContent = ''), 1500);
+    tr.className = feito ? 'feito' : 'pendente';
+    if (tr.querySelector('.valor').value) tr.querySelector('.valor').value = moeda(data.valor);
+    const feitos = itens.filter(i => lancAtual[i.id]?.feito).length;
+    $('resumo').innerHTML = `<b>${feitos}</b> de <b>${itens.length}</b> itens conferidos neste mês.` +
+      (itens.length - feitos > 0 ? ` Faltam <b>${itens.length - feitos}</b> (em amarelo).` : ' Tudo conferido.');
+  }
+
+  $('mes').addEventListener('change', carregar);
+  $('filtro').addEventListener('change', desenhar);
+
+  // Se já estava logado neste aparelho, abre direto.
+  sb.auth.getSession().then(({ data }) => { if (data.session) abrirPainel(); });
+</script>
+</body>
+</html>
