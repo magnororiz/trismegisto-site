@@ -32,9 +32,14 @@
   td input.valor { width:120px; padding:8px; font-size:15px; border:1px solid var(--borda); border-radius:6px; text-align:right; }
   td input.obs { width:100%; min-width:140px; padding:8px; font-size:14px; border:1px solid var(--borda); border-radius:6px; }
   td input[type=checkbox] { width:22px; height:22px; }
-  .tipo { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; font-weight:bold; }
-  .tipo.dupla { background:#fde2e2; color:#991b1b; }
-  .tipo.simples { background:#e0f2e9; color:#166534; }
+  .abas { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+  .aba { background:#fff; color:#1f2937; border:1px solid var(--borda); padding:10px 14px; font-size:15px; }
+  .aba.ativa { background:var(--verde); color:#fff; border-color:var(--verde); }
+  .aba .cont { display:inline-block; margin-left:6px; font-size:12px; background:#fde68a; color:#78350f; border-radius:20px; padding:1px 7px; }
+  .aba.ativa .cont { background:#fff; color:var(--verde); }
+  h2.secao { font-size:17px; margin:22px 0 8px; }
+  h2.secao:first-child { margin-top:4px; }
+  .anterior { color:var(--cinza); font-size:14px; }
   a.site { font-size:13px; text-decoration:none; background:#e8eefc; color:#1e40af; padding:4px 8px; border-radius:6px; white-space:nowrap; }
   .salvo { font-size:12px; color:var(--verde); }
   .vazio { padding:30px; text-align:center; color:var(--cinza); background:#fff; border-radius:10px; }
@@ -69,6 +74,7 @@
       <button class="claro" id="sair">Sair</button>
     </div>
   </div>
+  <div class="abas" id="abas"></div>
   <div class="resumo" id="resumo"></div>
   <div id="lista"></div>
 </div>
@@ -83,6 +89,19 @@
 
   const $ = (id) => document.getElementById(id);
   let itens = [], lancAtual = {}, lancAnterior = {};
+
+  // Abas da página. Cada aba junta um ou mais grupos da tabela "itens".
+  const ABAS = [
+    { nome: 'Pessoal', grupos: ['Conferência de saldo – pessoal', 'Despesas pessoais'] },
+    { nome: 'Trismegisto', grupos: ['Conferência de saldo – Trismegisto', 'Despesas Trismegisto'] },
+    { nome: 'Imóveis e condomínios', grupos: ['Imóveis e condomínios'] },
+    { nome: 'Débitos e certidões', grupos: ['Consultas – Pref. Cariacica', 'Consultas – Pref. Vila Velha', 'Consultas – Pref. Vitória', 'Consultas – Cartórios de protesto', 'Consultas – Justiças'] }
+  ];
+  let abaAtual = 0;
+  try { abaAtual = Number(localStorage.getItem('conc_aba')) || 0; } catch (e) {}
+  // Conferência de saldo: só o ✓ (sem valor). Dupla: mostra o valor do mês anterior e pede o deste mês.
+  const soCheck = (i) => i.grupo && i.grupo.startsWith('Conferência de saldo');
+  const pedeValor = (i) => !soCheck(i) && i.checagem === 'dupla';
 
   function mesParaData(m) { return m + '-01'; }
   function mesAnterior(m) {
@@ -149,39 +168,66 @@
     desenhar();
   }
 
-  function desenhar() {
-    const soPendentes = $('filtro').value === 'pendentes';
-    const feitos = itens.filter(i => lancAtual[i.id]?.feito).length;
-    $('resumo').innerHTML = `<b>${feitos}</b> de <b>${itens.length}</b> itens conferidos neste mês.` +
-      (itens.length - feitos > 0 ? ` Faltam <b>${itens.length - feitos}</b> (em amarelo).` : ' Tudo conferido.');
+  function itensDaAba(n) {
+    const g = ABAS[n].grupos;
+    return itens.filter(i => g.includes(i.grupo)).sort((x, y) => x.id - y.id);
+  }
 
+  function atualizarResumo() {
+    $('abas').innerHTML = ABAS.map((a, n) => {
+      const its = itensDaAba(n), falta = its.filter(i => !lancAtual[i.id]?.feito).length;
+      return `<button class="aba ${n === abaAtual ? 'ativa' : ''}" data-n="${n}">${a.nome}${falta ? `<span class="cont">${falta}</span>` : ' ✓'}</button>`;
+    }).join('');
+    document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () => {
+      abaAtual = Number(b.dataset.n);
+      try { localStorage.setItem('conc_aba', abaAtual); } catch (e) {}
+      desenhar();
+    }));
+    const its = itensDaAba(abaAtual), feitos = its.filter(i => lancAtual[i.id]?.feito).length;
+    const total = itens.filter(i => lancAtual[i.id]?.feito).length;
+    $('resumo').innerHTML = `<b>${ABAS[abaAtual].nome}:</b> ${feitos} de ${its.length} conferidos.` +
+      (its.length - feitos > 0 ? ` Faltam <b>${its.length - feitos}</b> (em amarelo).` : ' Tudo conferido.') +
+      ` <span style="color:var(--cinza)">· Geral: ${total} de ${itens.length}</span>`;
+  }
+
+  function desenhar() {
     if (!itens.length) {
+      $('abas').innerHTML = ''; $('resumo').innerHTML = '';
       $('lista').innerHTML = '<div class="vazio">Nenhum item cadastrado ainda.</div>';
       return;
     }
-    const linhas = itens
-      .filter(i => !soPendentes || !lancAtual[i.id]?.feito)
-      .map(i => {
+    atualizarResumo();
+    const soPendentes = $('filtro').value === 'pendentes';
+    let html = '';
+    ABAS[abaAtual].grupos.forEach(g => {
+      const its = itens.filter(i => i.grupo === g && (!soPendentes || !lancAtual[i.id]?.feito)).sort((x, y) => x.id - y.id);
+      if (!its.length) return;
+      const temValor = its.some(pedeValor);
+      const linhas = its.map(i => {
         const a = lancAtual[i.id] || {}, p = lancAnterior[i.id] || {};
-        const tipo = i.checagem ? `<span class="tipo ${i.checagem}">${i.checagem === 'dupla' ? 'DUPLA' : 'SIMPLES'}</span>` : '';
         const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
+        const ant = pedeValor(i) ? moeda(p.valor) : (p.feito ? '✓ feito' : '–');
+        const campo = pedeValor(i)
+          ? `<input class="valor" inputmode="decimal" value="${a.valor != null ? moeda(a.valor) : ''}" placeholder="0,00">`
+          : '';
         return `<tr class="${a.feito ? 'feito' : 'pendente'}" data-id="${i.id}">
           <td class="num">${i.id}</td>
           <td>${esc(i.nome)}<br>${site}</td>
-          <td>${tipo}</td>
-          <td style="text-align:right">${moeda(p.valor)}</td>
-          <td><input class="valor" inputmode="decimal" value="${a.valor != null ? moeda(a.valor) : ''}" placeholder="0,00"></td>
+          <td class="anterior" style="text-align:right">${ant}</td>
+          ${temValor ? `<td>${campo}</td>` : ''}
           <td style="text-align:center"><input type="checkbox" ${a.feito ? 'checked' : ''}></td>
           <td><input class="obs" value="${esc(a.obs)}" placeholder="observação"> <span class="salvo"></span></td>
         </tr>`;
       }).join('');
-    $('lista').innerHTML = `<table>
-      <thead><tr><th>Nº</th><th>Item</th><th>Tipo</th><th>Mês anterior</th><th>Este mês</th><th>Feito</th><th>Observação</th></tr></thead>
-      <tbody>${linhas}</tbody></table>`;
+      html += `<h2 class="secao">${esc(g)}</h2><table>
+        <thead><tr><th>Nº</th><th>Item</th><th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th><th>Observação</th></tr></thead>
+        <tbody>${linhas}</tbody></table>`;
+    });
+    $('lista').innerHTML = html || '<div class="vazio">Nada pendente nesta aba.</div>';
 
     document.querySelectorAll('#lista tbody tr').forEach(tr => {
       const id = Number(tr.dataset.id);
-      tr.querySelector('.valor').addEventListener('change', () => salvar(tr, id));
+      tr.querySelector('.valor')?.addEventListener('change', () => salvar(tr, id));
       tr.querySelector('.obs').addEventListener('change', () => salvar(tr, id));
       tr.querySelector('input[type=checkbox]').addEventListener('change', () => salvar(tr, id));
     });
@@ -192,7 +238,7 @@
     const reg = {
       item_id: id,
       mes: mesParaData($('mes').value),
-      valor: lerValor(tr.querySelector('.valor').value),
+      valor: tr.querySelector('.valor') ? lerValor(tr.querySelector('.valor').value) : (lancAtual[id]?.valor ?? null),
       feito,
       pago_em: feito ? (lancAtual[id]?.pago_em || new Date().toISOString().slice(0, 10)) : null,
       obs: tr.querySelector('.obs').value.trim() || null,
@@ -205,10 +251,8 @@
     aviso.style.color = ''; aviso.textContent = 'salvo';
     setTimeout(() => (aviso.textContent = ''), 1500);
     tr.className = feito ? 'feito' : 'pendente';
-    if (tr.querySelector('.valor').value) tr.querySelector('.valor').value = moeda(data.valor);
-    const feitos = itens.filter(i => lancAtual[i.id]?.feito).length;
-    $('resumo').innerHTML = `<b>${feitos}</b> de <b>${itens.length}</b> itens conferidos neste mês.` +
-      (itens.length - feitos > 0 ? ` Faltam <b>${itens.length - feitos}</b> (em amarelo).` : ' Tudo conferido.');
+    if (tr.querySelector('.valor')?.value) tr.querySelector('.valor').value = moeda(data.valor);
+    atualizarResumo();
   }
 
   $('mes').addEventListener('change', carregar);
