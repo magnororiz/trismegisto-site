@@ -40,7 +40,9 @@
   .aba.ativa .cont { background:#fff; color:var(--verde); }
   h2.secao { font-size:17px; margin:22px 0 8px; }
   h2.secao:first-child { margin-top:4px; }
-  .anterior { color:var(--cinza); font-size:14px; }
+  .anterior { color:var(--cinza); font-size:14px; white-space:nowrap; }
+  .zero { color:#b91c1c !important; font-weight:bold; }
+  td.link { white-space:nowrap; }
   a.site { font-size:13px; text-decoration:none; background:#e8eefc; color:#1e40af; padding:4px 8px; border-radius:6px; white-space:nowrap; }
   .salvo { font-size:12px; color:var(--verde); }
   .vazio { padding:30px; text-align:center; color:var(--cinza); background:#fff; border-radius:10px; }
@@ -177,7 +179,7 @@
   function atualizarResumo() {
     $('abas').innerHTML = ABAS.map((a, n) => {
       const its = itensDaAba(n), falta = its.filter(i => !lancAtual[i.id]?.feito).length;
-      return `<button class="aba ${n === abaAtual ? 'ativa' : ''}" data-n="${n}">${a.nome}${falta ? `<span class="cont">${falta}</span>` : ' ✓'}</button>`;
+      return `<button class="aba ${n === abaAtual ? 'ativa' : ''}" data-n="${n}">${n + 1} - ${a.nome}${falta ? `<span class="cont">${falta}</span>` : ' ✓'}</button>`;
     }).join('');
     document.querySelectorAll('.aba').forEach(b => b.addEventListener('click', () => {
       abaAtual = Number(b.dataset.n);
@@ -203,25 +205,40 @@
     ABAS[abaAtual].grupos.forEach(g => {
       const its = itens.filter(i => i.grupo === g && (!soPendentes || !lancAtual[i.id]?.feito)).sort((x, y) => x.id - y.id);
       if (!its.length) return;
-      const temValor = its.some(pedeValor);
+      // Tipo da seção: 'saldo' (só verificado), 'despesa' (valor pago no mês anterior + comprovante) ou 'geral'.
+      const tipo = g.startsWith('Conferência de saldo') ? 'saldo' : (g === 'Despesas pessoais' ? 'despesa' : 'geral');
+      const temValor = tipo === 'geral' && its.some(pedeValor);
       const linhas = its.map(i => {
         const a = lancAtual[i.id] || {}, p = lancAnterior[i.id] || {};
         const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
-        const ant = pedeValor(i) ? moeda(p.valor) : (p.feito ? '✓ feito' : '–');
-        const campo = pedeValor(i)
-          ? `<input class="valor" inputmode="decimal" value="${a.valor != null ? moeda(a.valor) : ''}" placeholder="0,00">`
-          : '';
+        const caixa = `<td style="text-align:center"><input type="checkbox" ${a.feito ? 'checked' : ''}${tipo === 'despesa' && i.checagem === 'simples' ? ' title="verificado"' : ''}></td>`;
+        let meio = '';
+        if (tipo === 'despesa') {
+          const pago = p.valor != null && Number(p.valor) !== 0;
+          meio = `<td class="anterior${pago ? '' : ' zero'}" style="text-align:right">${pago ? moeda(p.valor) : '0,00'}</td>`;
+        } else if (tipo === 'geral') {
+          const ant = pedeValor(i) ? moeda(p.valor) : (p.feito ? '✓ feito' : '–');
+          const campo = pedeValor(i)
+            ? `<input class="valor" inputmode="decimal" value="${a.valor != null ? moeda(a.valor) : ''}" placeholder="0,00">`
+            : '';
+          meio = `<td class="anterior" style="text-align:right">${ant}</td>${temValor ? `<td>${campo}</td>` : ''}`;
+        }
         return `<tr class="${a.feito ? 'feito' : 'pendente'}" data-id="${i.id}">
           <td class="num">${i.id}</td>
-          <td>${esc(i.nome)}<br>${site}</td>
-          <td class="anterior" style="text-align:right">${ant}</td>
-          ${temValor ? `<td>${campo}</td>` : ''}
-          <td style="text-align:center"><input type="checkbox" ${a.feito ? 'checked' : ''}></td>
+          <td>${esc(i.nome)}</td>
+          <td class="link">${site}</td>
+          ${meio}
+          ${caixa}
           <td><input class="obs" value="${esc(a.obs)}" placeholder="observação"> <span class="salvo"></span></td>
         </tr>`;
       }).join('');
+      let cab = '<th>Nº</th><th>Item</th><th>Link</th>';
+      if (tipo === 'saldo') cab += '<th>Verificado</th>';
+      else if (tipo === 'despesa') cab += '<th style="text-align:right">Mês anterior</th><th>Comprovante</th>';
+      else cab += `<th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th>`;
+      cab += '<th>Observação</th>';
       html += `<h2 class="secao">${esc(g)}</h2><table>
-        <thead><tr><th>Nº</th><th>Item</th><th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th><th>Observação</th></tr></thead>
+        <thead><tr>${cab}</tr></thead>
         <tbody>${linhas}</tbody></table>`;
     });
     $('lista').innerHTML = html || '<div class="vazio">Nada pendente nesta aba.</div>';
