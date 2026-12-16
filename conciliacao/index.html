@@ -49,6 +49,16 @@
   .salvo { font-size:12px; color:var(--verde); }
   .rolar { overflow-x:auto; border-radius:10px; }
   table.planilha th, table.planilha td { font-size:13px; padding:7px 6px; white-space:nowrap; }
+  .dados { margin-top:6px; font-size:12px; color:#374151; background:#f3f4f6; border-radius:6px; padding:6px 8px; white-space:pre-wrap; word-break:break-word; max-width:360px; }
+  .dados .acoes { margin-top:4px; display:flex; gap:6px; }
+  .mini { font-size:12px; padding:3px 8px; border-radius:6px; background:#fff; color:#1f2937; border:1px solid var(--borda); }
+  .dados textarea { width:100%; min-height:110px; font-family:inherit; font-size:12px; padding:6px; border:1px solid var(--borda); border-radius:6px; }
+  td.coments { min-width:220px; max-width:320px; font-size:12px; color:#374151; vertical-align:top; }
+  .com { margin-bottom:5px; white-space:pre-wrap; word-break:break-word; }
+  .com b { color:#1f2937; }
+  details.mais summary { cursor:pointer; color:#1e40af; font-size:12px; margin-bottom:4px; }
+  td.novo { min-width:180px; }
+  .novo .linha { display:flex; gap:6px; }
   .vazio { padding:30px; text-align:center; color:var(--cinza); background:#fff; border-radius:10px; }
 </style>
 </head>
@@ -132,6 +142,32 @@
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
   }
 
+  // ---------- Comentários (histórico por item, "Mmm/AAAA – texto") ----------
+  const RX_COM = /^((?:Jan|Fev|Mar|Abr|Mai|Jun|Jul|Ago|Set|Out|Nov|Dez)\/\d{4}|Sem mês) – /;
+  function rotuloMes(m) { const [a, n] = m.split('-'); return MESES[Number(n) - 1] + '/' + a; }
+  function lerComentarios(txt) {
+    const lista = [];
+    String(txt || '').split('\n').forEach(l => {
+      const r = l.match(RX_COM);
+      if (r) lista.push({ mes: r[1], texto: l.slice(r[0].length) });
+      else if (lista.length) lista[lista.length - 1].texto += '\n' + l;
+      else if (l.trim()) lista.push({ mes: '', texto: l });
+    });
+    return lista;
+  }
+  function htmlComentarios(lista) {
+    if (!lista.length) return '<span style="color:var(--cinza)">–</span>';
+    const um = c => `<div class="com"><b>${esc(c.mes)}</b>${c.mes ? ' – ' : ''}${esc(c.texto)}</div>`;
+    const rec = lista.slice().reverse();               // mais recente primeiro
+    const vis = rec.slice(0, 2).map(um).join('');
+    const resto = rec.slice(2);
+    return vis + (resto.length ? `<details class="mais"><summary>ver mais ${resto.length}</summary>${resto.map(um).join('')}</details>` : '');
+  }
+  function htmlDados(i) {
+    if (!i.dados) return '';
+    return `<div class="dados"><span class="txt">${esc(i.dados)}</span><div class="acoes"><button class="mini copiar" type="button">copiar</button><button class="mini editar" type="button">editar</button></div></div>`;
+  }
+
   // ---------- Login ----------
   $('formLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -186,6 +222,14 @@
       else lancAnterior[l.item_id] = l;
     });
     desenhar();
+  }
+
+  // Destaque: comentários do mês anterior (do histórico) + observação antiga do lançamento, se houver.
+  function destaques(i, p) {
+    const rotAnt = rotuloMes(mesAnterior($('mes').value));
+    const textos = lerComentarios(i.comentarios).filter(c => c.mes === rotAnt).map(c => c.texto);
+    if (p.obs && !textos.some(t => t.includes(p.obs))) textos.push(p.obs);
+    return textos.map(t => `<div class="obsant">⚠ Mês anterior: ${esc(t)}</div>`).join('');
   }
 
   function itensDaAba(n) {
@@ -255,18 +299,19 @@
         }
         return `<tr class="${a.feito ? 'feito' : 'pendente'}" data-id="${i.id}">
           <td class="num">${i.id}</td>
-          <td>${esc(i.nome)}${p.obs ? `<div class="obsant">⚠ Mês anterior: ${esc(p.obs)}</div>` : ''}</td>
+          <td>${esc(i.nome)}${destaques(i, p)}${htmlDados(i)}</td>
           <td class="link">${site}</td>
           ${meio}
           ${caixa}
-          <td><input class="obs" value="${esc(a.obs)}" placeholder="observação"> <span class="salvo"></span></td>
+          <td class="coments">${htmlComentarios(lerComentarios(i.comentarios))}</td>
+          <td class="novo"><div class="linha"><input class="obs" placeholder="${rotuloMes($('mes').value)} – escreva aqui"><button class="mini incluir" type="button">+</button></div><span class="salvo"></span></td>
         </tr>`;
       }).join('');
       let cab = '<th>Nº</th><th>Item</th><th>Link</th>';
       if (tipo === 'saldo') cab += '<th>Verificado</th>';
       else if (tipo === 'despesa') cab += '<th style="text-align:right">Mês anterior</th><th>Mês atual</th>';
       else cab += `<th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th>`;
-      cab += '<th>Observação</th>';
+      cab += '<th>Comentários</th><th>Inserir comentário</th>';
       html += `<h2 class="secao">${esc(g)}</h2><table>
         <thead><tr>${cab}</tr></thead>
         <tbody>${linhas}</tbody></table>`;
@@ -276,8 +321,11 @@
     document.querySelectorAll('#lista tbody tr').forEach(tr => {
       const id = Number(tr.dataset.id);
       tr.querySelector('.valor')?.addEventListener('change', () => salvar(tr, id));
-      tr.querySelector('.obs').addEventListener('change', () => salvar(tr, id));
       tr.querySelector('input[type=checkbox]').addEventListener('change', () => salvar(tr, id));
+      tr.querySelector('.incluir').addEventListener('click', () => incluirComentario(tr, id));
+      tr.querySelector('.obs').addEventListener('keydown', (e) => { if (e.key === 'Enter') incluirComentario(tr, id); });
+      tr.querySelector('.copiar')?.addEventListener('click', (e) => copiarDados(e.target, id));
+      tr.querySelector('.editar')?.addEventListener('click', (e) => editarDados(e.target, tr, id));
     });
   }
 
@@ -312,7 +360,7 @@
       valor: tr.querySelector('.valor') ? lerValor(tr.querySelector('.valor').value) : (lancAtual[id]?.valor ?? null),
       feito,
       pago_em: feito ? (lancAtual[id]?.pago_em || new Date().toISOString().slice(0, 10)) : null,
-      obs: tr.querySelector('.obs').value.trim() || null,
+      obs: lancAtual[id]?.obs ?? null,
       atualizado_em: new Date().toISOString()
     };
     const { data, error } = await sb.from('lancamentos').upsert(reg, { onConflict: 'item_id,mes' }).select().single();
@@ -324,6 +372,53 @@
     tr.className = feito ? 'feito' : 'pendente';
     if (tr.querySelector('.valor')?.value) tr.querySelector('.valor').value = moeda(data.valor);
     atualizarResumo();
+  }
+
+  function avisar(tr, txt, erro) {
+    const a = tr.querySelector('.salvo');
+    a.style.color = erro ? '#b91c1c' : ''; a.textContent = txt;
+    if (!erro) setTimeout(() => (a.textContent = ''), 1500);
+  }
+
+  // Soma o comentário ao histórico do item, com o mês escolhido lá em cima.
+  async function incluirComentario(tr, id) {
+    const campo = tr.querySelector('.obs'), texto = campo.value.trim();
+    if (!texto) return;
+    const r1 = await sb.from('itens').select('comentarios').eq('id', id).single();
+    if (r1.error) { avisar(tr, 'erro ao salvar', true); return; }
+    const linha = rotuloMes($('mes').value) + ' – ' + texto;
+    const novo = r1.data.comentarios ? r1.data.comentarios + '\n' + linha : linha;
+    const r2 = await sb.from('itens').update({ comentarios: novo }).eq('id', id).select('comentarios').single();
+    if (r2.error) { avisar(tr, 'erro ao salvar', true); return; }
+    const it = itens.find(x => x.id === id); it.comentarios = r2.data.comentarios;
+    campo.value = '';
+    tr.querySelector('td.coments').innerHTML = htmlComentarios(lerComentarios(it.comentarios));
+    avisar(tr, 'salvo');
+  }
+
+  async function copiarDados(bt, id) {
+    const it = itens.find(x => x.id === id);
+    try { await navigator.clipboard.writeText(it.dados || ''); bt.textContent = 'copiado ✓'; }
+    catch (e) { bt.textContent = 'não copiou'; }
+    setTimeout(() => (bt.textContent = 'copiar'), 1500);
+  }
+
+  // Editar os dados do item (para preencher os campos "OBS (preencher)").
+  function editarDados(bt, tr, id) {
+    const it = itens.find(x => x.id === id), caixa = bt.closest('.dados');
+    caixa.innerHTML = `<textarea>${esc(it.dados)}</textarea><div class="acoes"><button class="mini gravar" type="button">salvar</button><button class="mini cancelar" type="button">cancelar</button></div>`;
+    const voltar = () => { caixa.outerHTML = htmlDados(it); ligarDados(tr, id); };
+    caixa.querySelector('.cancelar').addEventListener('click', voltar);
+    caixa.querySelector('.gravar').addEventListener('click', async () => {
+      const novo = caixa.querySelector('textarea').value;
+      const { data, error } = await sb.from('itens').update({ dados: novo }).eq('id', id).select('dados').single();
+      if (error) { avisar(tr, 'erro ao salvar', true); return; }
+      it.dados = data.dados; voltar(); avisar(tr, 'salvo');
+    });
+  }
+  function ligarDados(tr, id) {
+    tr.querySelector('.copiar')?.addEventListener('click', (e) => copiarDados(e.target, id));
+    tr.querySelector('.editar')?.addEventListener('click', (e) => editarDados(e.target, tr, id));
   }
 
   $('mes').addEventListener('change', carregar);
