@@ -53,12 +53,18 @@
   .dados .acoes { margin-top:4px; display:flex; gap:6px; }
   .mini { font-size:12px; padding:3px 8px; border-radius:6px; background:#fff; color:#1f2937; border:1px solid var(--borda); }
   .dados textarea { width:100%; min-height:110px; font-family:inherit; font-size:12px; padding:6px; border:1px solid var(--borda); border-radius:6px; }
-  td.coments { min-width:220px; max-width:320px; font-size:12px; color:#374151; vertical-align:top; }
-  .com { margin-bottom:5px; white-space:pre-wrap; word-break:break-word; }
-  .com b { color:#1f2937; }
-  details.mais summary { cursor:pointer; color:#1e40af; font-size:12px; margin-bottom:4px; }
   td.novo { min-width:180px; }
   .novo .linha { display:flex; gap:6px; }
+  .incluir:disabled, .obs:disabled { opacity:.5; cursor:wait; }
+  .bola { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; margin-left:4px; border-radius:50%; background:#7c3aed; color:#fff; font-size:11px; font-weight:bold; cursor:pointer; border:0; padding:0; vertical-align:middle; }
+  .bola:hover { background:#5b21b6; }
+  #janela { display:none; position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:50; align-items:center; justify-content:center; padding:16px; }
+  #janela .cx { background:#fff; border-radius:12px; max-width:460px; width:100%; max-height:80vh; overflow:auto; padding:18px 20px; box-shadow:0 10px 30px rgba(0,0,0,.2); }
+  #janela h3 { margin:0 0 4px; font-size:16px; }
+  #janela .sub { margin-bottom:10px; }
+  #janela .txt { white-space:pre-wrap; font-size:14px; line-height:1.45; border-top:1px solid var(--borda); padding-top:10px; margin-top:10px; }
+  #janela .fechar { float:right; background:#fff; color:#1f2937; border:1px solid var(--borda); padding:4px 10px; font-size:14px; }
+  .doMes { margin-top:6px; font-size:12px; color:#5b21b6; white-space:pre-wrap; }
   .vazio { padding:30px; text-align:center; color:var(--cinza); background:#fff; border-radius:10px; }
 </style>
 </head>
@@ -95,6 +101,8 @@
   <div class="resumo" id="resumo"></div>
   <div id="lista"></div>
 </div>
+
+<div id="janela"><div class="cx"><button class="fechar" type="button">fechar</button><h3 id="janTit"></h3><div class="sub" id="janSub"></div><div id="janTxt"></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -155,14 +163,27 @@
     });
     return lista;
   }
-  function htmlComentarios(lista) {
-    if (!lista.length) return '<span style="color:var(--cinza)">–</span>';
-    const um = c => `<div class="com"><b>${esc(c.mes)}</b>${c.mes ? ' – ' : ''}${esc(c.texto)}</div>`;
-    const rec = lista.slice().reverse();               // mais recente primeiro
-    const vis = rec.slice(0, 2).map(um).join('');
-    const resto = rec.slice(2);
-    return vis + (resto.length ? `<details class="mais"><summary>ver mais ${resto.length}</summary>${resto.map(um).join('')}</details>` : '');
+  // Comentários de um item num mês ("Nov/2026"). Sem mês = "Sem mês".
+  function comentariosDoMes(i, rot) {
+    return lerComentarios(i.comentarios).filter(c => c.mes === rot).map(c => c.texto);
   }
+  // Na conferência: só o que já foi escrito neste mês, embaixo do campo.
+  function htmlDoMes(i) {
+    return comentariosDoMes(i, rotuloMes($('mes').value)).map(t => '• ' + esc(t)).join('<br>');
+  }
+  const bola = (id, rot) => `<button class="bola" type="button" data-id="${id}" data-rot="${esc(rot)}" title="ver anotação">?</button>`;
+  function abrirJanela(id, rot) {
+    const i = itens.find(x => x.id === id);
+    const textos = comentariosDoMes(i, rot);
+    $('janTit').textContent = i.id + ' – ' + i.nome;
+    $('janSub').textContent = rot === 'Sem mês' ? 'Anotação sem mês' : 'Anotação de ' + rot;
+    $('janTxt').innerHTML = textos.map(t => `<div class="txt">${esc(t)}</div>`).join('');
+    $('janela').style.display = 'flex';
+  }
+  function fecharJanela() { $('janela').style.display = 'none'; }
+  $('janela').addEventListener('click', (e) => { if (e.target.id === 'janela' || e.target.classList.contains('fechar')) fecharJanela(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharJanela(); });
+
   function htmlDados(i) {
     if (!i.dados) return '';
     return `<div class="dados"><span class="txt">${esc(i.dados)}</span><div class="acoes"><button class="mini copiar" type="button">copiar</button><button class="mini editar" type="button">editar</button></div></div>`;
@@ -303,15 +324,14 @@
           <td class="link">${site}</td>
           ${meio}
           ${caixa}
-          <td class="coments">${htmlComentarios(lerComentarios(i.comentarios))}</td>
-          <td class="novo"><div class="linha"><input class="obs" placeholder="${rotuloMes($('mes').value)} – escreva aqui"><button class="mini incluir" type="button">+</button></div><span class="salvo"></span></td>
+          <td class="novo"><div class="linha"><input class="obs" placeholder="${rotuloMes($('mes').value)} – escreva aqui"><button class="mini incluir" type="button">+</button></div><span class="salvo"></span><div class="doMes">${htmlDoMes(i)}</div></td>
         </tr>`;
       }).join('');
       let cab = '<th>Nº</th><th>Item</th><th>Link</th>';
       if (tipo === 'saldo') cab += '<th>Verificado</th>';
       else if (tipo === 'despesa') cab += '<th style="text-align:right">Mês anterior</th><th>Mês atual</th>';
       else cab += `<th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th>`;
-      cab += '<th>Comentários</th><th>Inserir comentário</th>';
+      cab += '<th>Inserir comentário</th>';
       html += `<h2 class="secao">${esc(g)}</h2><table>
         <thead><tr>${cab}</tr></thead>
         <tbody>${linhas}</tbody></table>`;
@@ -338,18 +358,22 @@
       const linhas = its.map(i => {
         const v = anoVals[i.id] || {};
         let soma = 0, tem = false;
-        const cels = MESES.map((_, k) => {
-          const x = v[k + 1];
-          if (x == null) return '<td></td>';
+        const ano = $('mes').value.slice(0, 4);
+        const cels = MESES.map((m, k) => {
+          const x = v[k + 1], rot = m + '/' + ano;
+          const b = comentariosDoMes(i, rot).length ? bola(i.id, rot) : '';
+          if (x == null) return `<td style="text-align:right">${b}</td>`;
           soma += Number(x); tem = true;
-          return `<td style="text-align:right">${moeda(x)}</td>`;
+          return `<td style="text-align:right">${moeda(x)}${b}</td>`;
         }).join('');
+        const semMes = comentariosDoMes(i, 'Sem mês').length ? bola(i.id, 'Sem mês') : '';
         const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
-        return `<tr><td class="num">${i.id}</td><td>${esc(i.nome)}</td><td class="link">${site}</td>${cels}<td style="text-align:right;font-weight:bold">${tem ? moeda(soma) : ''}</td></tr>`;
+        return `<tr><td class="num">${i.id}</td><td>${esc(i.nome)}${semMes}</td><td class="link">${site}</td>${cels}<td style="text-align:right;font-weight:bold">${tem ? moeda(soma) : ''}</td></tr>`;
       }).join('');
       html += `<h2 class="secao">${esc(g)}</h2><div class="rolar"><table class="planilha"><thead>${cab}</thead><tbody>${linhas}</tbody></table></div>`;
     });
     $('lista').innerHTML = html;
+    document.querySelectorAll('#lista .bola').forEach(b => b.addEventListener('click', () => abrirJanela(Number(b.dataset.id), b.dataset.rot)));
   }
 
   async function salvar(tr, id) {
@@ -376,24 +400,44 @@
 
   function avisar(tr, txt, erro) {
     const a = tr.querySelector('.salvo');
+    clearTimeout(a._t);
     a.style.color = erro ? '#b91c1c' : ''; a.textContent = txt;
-    if (!erro) setTimeout(() => (a.textContent = ''), 1500);
+    if (!erro) a._t = setTimeout(() => (a.textContent = ''), 2000);
   }
 
   // Soma o comentário ao histórico do item, com o mês escolhido lá em cima.
   async function incluirComentario(tr, id) {
-    const campo = tr.querySelector('.obs'), texto = campo.value.trim();
-    if (!texto) return;
-    const r1 = await sb.from('itens').select('comentarios').eq('id', id).single();
-    if (r1.error) { avisar(tr, 'erro ao salvar', true); return; }
-    const linha = rotuloMes($('mes').value) + ' – ' + texto;
-    const novo = r1.data.comentarios ? r1.data.comentarios + '\n' + linha : linha;
-    const r2 = await sb.from('itens').update({ comentarios: novo }).eq('id', id).select('comentarios').single();
-    if (r2.error) { avisar(tr, 'erro ao salvar', true); return; }
-    const it = itens.find(x => x.id === id); it.comentarios = r2.data.comentarios;
-    campo.value = '';
-    tr.querySelector('td.coments').innerHTML = htmlComentarios(lerComentarios(it.comentarios));
-    avisar(tr, 'salvo');
+    const campo = tr.querySelector('.obs'), bt = tr.querySelector('.incluir');
+    const texto = campo.value.trim();
+    if (!texto || bt.disabled) return;            // já está gravando: ignora clique repetido
+    const rot = rotuloMes($('mes').value);
+    const it = itens.find(x => x.id === id);
+    if (comentariosDoMes(it, rot).some(t => t.trim() === texto)) {
+      avisar(tr, 'esse comentário já está em ' + rot, true); return;
+    }
+    bt.disabled = true; campo.disabled = true; bt.textContent = '…';
+    const aviso = tr.querySelector('.salvo'); clearTimeout(aviso._t); aviso.style.color = 'var(--cinza)'; aviso.textContent = 'salvando… aguarde';
+    try {
+      const r1 = await sb.from('itens').select('comentarios').eq('id', id).single();
+      if (r1.error) { avisar(tr, 'erro ao salvar', true); return; }
+      const atual = r1.data.comentarios || '';
+      // Confere de novo no banco (outro aparelho pode ter gravado o mesmo texto).
+      if (lerComentarios(atual).some(c => c.mes === rot && c.texto.trim() === texto)) {
+        it.comentarios = atual; campo.value = '';
+        tr.querySelector('.doMes').innerHTML = htmlDoMes(it);
+        avisar(tr, 'já estava salvo'); return;
+      }
+      const linha = rot + ' – ' + texto;
+      const novo = atual ? atual + '\n' + linha : linha;
+      const r2 = await sb.from('itens').update({ comentarios: novo }).eq('id', id).select('comentarios').single();
+      if (r2.error) { avisar(tr, 'erro ao salvar', true); return; }
+      it.comentarios = r2.data.comentarios;
+      campo.value = '';
+      tr.querySelector('.doMes').innerHTML = htmlDoMes(it);
+      avisar(tr, 'salvo ✓');
+    } finally {
+      bt.disabled = false; campo.disabled = false; bt.textContent = '+';
+    }
   }
 
   async function copiarDados(bt, id) {
