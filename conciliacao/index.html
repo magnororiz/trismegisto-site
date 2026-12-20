@@ -74,7 +74,7 @@
   .concbar button.obsant { margin-top:0; }
   .concbar { margin-top:6px; display:flex; align-items:center; gap:4px; }
   .concbar .selo { margin-left:0; }
-  .salvar1 { margin-left:6px; background:linear-gradient(135deg,var(--ciano),var(--roxo)) !important; color:#fff !important; border:0 !important; }
+  .salvar1 { margin-left:0; background:linear-gradient(135deg,var(--ciano),var(--roxo)) !important; color:#fff !important; border:0 !important; }
   .selo { font-size:11px; font-weight:700; color:var(--verde); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:2px 8px; margin-left:6px; }
   .lapis { padding:2px 7px !important; margin-left:4px; font-size:12px !important; }
   .salvarconc { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end; margin:10px 0 24px; }
@@ -683,13 +683,14 @@
   // ✎ : destrava um valor já conciliado para corrigir (só grava de novo no "Salvar conciliação").
   function destravar(tr, id) {
     if (!confirm('Destravar o valor do item ' + id + ' para corrigir?')) return;
-    tr.querySelector('.concbar')?.remove();
     const td = tr.querySelector('td.conc');
-    if (!td) { const cb = tr.querySelector('input[type=checkbox]'); if (cb) { cb.disabled = false; cb.focus(); } return; } // simples: libera o box
+    if (!td) { tr.querySelector('.concbar')?.remove(); const cb = tr.querySelector('input[type=checkbox]'); if (cb) { cb.disabled = false; cb.focus(); } return; } // simples: libera o box
     td.className = '';
-    td.innerHTML = `<input class="vnovo" inputmode="decimal" placeholder="0,00" value="${moeda(lancAtual[id]?.valor)}"> <button class="mini salvar1" type="button">Salvar</button>`;
+    td.innerHTML = `<input class="vnovo" inputmode="decimal" placeholder="0,00" value="${moeda(lancAtual[id]?.valor)}">`;
+    // O botão Salvar fica embaixo do comentário, no lugar do selo Conciliado.
+    tr.querySelector('.concbar').innerHTML = `<button class="mini salvar1" type="button">Salvar</button>`;
     const inp = td.querySelector('input');
-    td.querySelector('.salvar1').addEventListener('click', () => salvarUm(tr, id));
+    tr.querySelector('.salvar1').addEventListener('click', () => salvarUm(tr, id));
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') salvarUm(tr, id); });
     inp.focus(); inp.select();
   }
