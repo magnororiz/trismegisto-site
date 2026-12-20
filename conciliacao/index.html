@@ -63,6 +63,11 @@
   a.site:hover { background:rgba(6,182,212,.25); box-shadow:0 0 12px rgba(6,182,212,.4); }
   .salvo { font-size:12px; color:var(--verde); }
   .rolar { overflow-x:auto; border-radius:14px; }
+  /* Botões de ano da aba Planilha (2026 + histórico) */
+  .anos { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 14px; }
+  .anos .ano { font-size:13px; padding:6px 14px; border-radius:999px; background:rgba(255,255,255,.06); color:var(--texto); border:1px solid var(--borda); box-shadow:none; }
+  .anos .ano:hover { border-color:var(--ciano); }
+  .anos .ano.on { background:linear-gradient(135deg,var(--ciano),var(--roxo)); color:#fff; border-color:transparent; }
   /* Despesas pessoais – valor do mês atual e botão Salvar conciliação */
   td input.vnovo { width:120px; padding:8px; font-size:14px; background:var(--campo); border:1.5px solid rgba(251,191,36,.6); border-radius:8px; text-align:right; font-variant-numeric:tabular-nums; }
   td input.vnovo.erro { border-color:#F87171; }
@@ -637,7 +642,69 @@
     $('btnConc')?.addEventListener('click', salvarConciliacao);
   }
 
+  // ---------- Histórico (anos antigos importados da planilha Excel; só leitura) ----------
+  let anoHist = null, anosHist = null;
+  const histCache = {};
+  const LONGOS_H = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  async function carregarAnosHist() {
+    if (anosHist) return;
+    const { data, error } = await sb.from('historico_anos').select('ano,colunas').order('ano', { ascending: false });
+    anosHist = error || !data ? [] : data;
+    desenhar();
+  }
+  function barraAnos() {
+    const atual = $('mes').value.slice(0, 4);
+    const bts = [{ ano: null, rot: atual }].concat((anosHist || []).map(a => ({ ano: a.ano, rot: String(a.ano) })));
+    return `<div class="anos">${bts.map(b => `<button type="button" class="ano ${String(anoHist) === String(b.ano) ? 'on' : ''}" data-ano="${b.ano ?? ''}">${b.rot}</button>`).join('')}</div>`;
+  }
+  function ligarAnos() {
+    document.querySelectorAll('#lista .ano').forEach(b => b.addEventListener('click', async () => {
+      anoHist = b.dataset.ano ? Number(b.dataset.ano) : null;
+      if (anoHist && !histCache[anoHist]) {
+        $('lista').innerHTML = barraAnos() + '<div class="vazio">Carregando ' + anoHist + '…</div>'; ligarAnos();
+        const { data, error } = await sb.from('historico').select('*').eq('ano', anoHist).order('ordem');
+        if (error) { $('lista').innerHTML = barraAnos() + '<div class="vazio">Não foi possível carregar ' + anoHist + '.</div>'; ligarAnos(); return; }
+        histCache[anoHist] = data;
+      }
+      desenhar();
+    }));
+  }
+  function celHist(v) {
+    if (v == null) return '';
+    return typeof v === 'number' ? moeda(v) : esc(v);
+  }
+  function desenharHistorico() {
+    const meta = (anosHist || []).find(a => a.ano === anoHist) || {};
+    const colunas = meta.colunas || [];
+    const linhas = histCache[anoHist] || [];
+    const cab = `<tr><th>Nº</th><th>Item</th>${colunas.map(c => `<th>${esc(c)}</th>`).join('')}${MESES.map(m => `<th style="text-align:right">${m}</th>`).join('')}<th style="text-align:right">Total</th></tr>`;
+    const corpo = linhas.map(l => {
+      const v = l.valores || {}, c = l.comentarios || {};
+      const semMes = (c['Sem mês'] || []).length || l.info ? `<button class="bola bolah" type="button" data-o="${l.ordem}" data-k="Sem mês" title="ver anotação">?</button>` : '';
+      const extras = colunas.map((_, k) => `<td>${celHist((l.extra || [])[k])}</td>`).join('');
+      const cels = MESES.map((m, k) => {
+        const b = (c[String(k + 1)] || []).length ? `<button class="bola bolah" type="button" data-o="${l.ordem}" data-k="${k + 1}" title="ver anotação">?</button>` : '';
+        return `<td style="text-align:right">${celHist(v[String(k + 1)])}${b}</td>`;
+      }).join('');
+      return `<tr><td class="num">${esc(l.num ?? '')}</td><td>${esc(l.item || '')}${semMes}</td>${extras}${cels}<td style="text-align:right;font-weight:bold">${celHist(l.total)}</td></tr>`;
+    }).join('');
+    $('lista').innerHTML = barraAnos() + `<h2 class="secao">Planilha ${anoHist} (histórico, só leitura)</h2><div class="rolar"><table class="planilha"><thead>${cab}</thead><tbody>${corpo}</tbody></table></div>`;
+    ligarAnos();
+    document.querySelectorAll('#lista .bolah').forEach(b => b.addEventListener('click', () => abrirJanelaHist(Number(b.dataset.o), b.dataset.k)));
+  }
+  function abrirJanelaHist(ordem, k) {
+    const l = (histCache[anoHist] || []).find(x => x.ordem === ordem); if (!l) return;
+    const textos = ((l.comentarios || {})[k] || []).slice();
+    if (k === 'Sem mês' && l.info) textos.unshift(l.info);
+    $('janTit').textContent = (l.num != null ? l.num + ' – ' : '') + (l.item || '') + ' - ' + (k === 'Sem mês' ? 'Sem mês' : LONGOS_H[Number(k) - 1] + ' ' + anoHist);
+    $('janSub').textContent = '';
+    $('janTxt').innerHTML = textos.map((t, n) => `<div class="txt"><b>${n + 1}.</b> ${esc(t)}</div>`).join('');
+    $('janela').style.display = 'flex';
+  }
+
   function desenharPlanilha() {
+    if (anosHist === null) { anosHist = undefined; carregarAnosHist(); }
+    if (anoHist) { desenharHistorico(); return; }
     const cab = `<tr><th>Nº</th><th>Item</th><th>Link</th>${MESES.map(m => `<th style="text-align:right">${m}</th>`).join('')}<th style="text-align:right">Total</th></tr>`;
     let html = '';
     ABAS[abaAtual].grupos.forEach(g => {
@@ -660,7 +727,8 @@
       }).join('');
       html += `<h2 class="secao">${esc(g)}</h2><div class="rolar"><table class="planilha"><thead>${cab}</thead><tbody>${linhas}</tbody></table></div>`;
     });
-    $('lista').innerHTML = html;
+    $('lista').innerHTML = barraAnos() + html;
+    ligarAnos();
     document.querySelectorAll('#lista .bola').forEach(b => b.addEventListener('click', () => abrirJanela(Number(b.dataset.id), b.dataset.rot)));
   }
 
