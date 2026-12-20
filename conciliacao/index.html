@@ -544,12 +544,13 @@
       const linhas = its.map(i => {
         const a = lancAtual[i.id] || {}, p = lancAnterior[i.id] || {};
         const site = i.link ? `<a class="site" href="${esc(i.link)}" target="_blank" rel="noopener">abrir site</a>` : '';
-        const box = `<input type="checkbox" ${a.feito ? 'checked' : ''}>`;
+        const box = `<input type="checkbox" ${a.feito ? 'checked' : ''}${pess && i.checagem === 'simples' && a.feito ? ' disabled' : ''}>`;
         // Despesa simples: o box fica ao lado do valor do mês anterior ("vi que foi pago") e o mês atual fica sem box.
         const simplesDesp = tipo === 'despesa' && i.checagem === 'simples';
+        const simplesConc = pess && simplesDesp && a.feito;
         let caixa = `<td style="text-align:center">${simplesDesp ? '' : box}</td>`;
         // Despesas pessoais, itens DUPLA: valor do mês atual. Com valor = Conciliado (travado, ✎ destrava); sem valor = campo para digitar.
-        const concBar = pess && i.checagem === 'dupla' && a.valor != null
+        const concBar = (pess && i.checagem === 'dupla' && a.valor != null) || simplesConc
           ? `<div class="concbar"><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></div>` : '';
         if (pess && i.checagem === 'dupla') {
           caixa = a.valor != null
@@ -650,6 +651,7 @@
     aviso.style.color = ''; aviso.textContent = 'salvo';
     setTimeout(() => (aviso.textContent = ''), 1500);
     tr.className = feito ? 'feito' : 'pendente';
+    if (tr.closest('table.fixa')) { const y = window.scrollY; desenhar(); atualizarResumo(); window.scrollTo(0, y); return; }
     if (tr.querySelector('.valor')?.value) tr.querySelector('.valor').value = moeda(data.valor);
     atualizarResumo();
   }
@@ -657,8 +659,9 @@
   // ✎ : destrava um valor já conciliado para corrigir (só grava de novo no "Salvar conciliação").
   function destravar(tr, id) {
     if (!confirm('Destravar o valor do item ' + id + ' para corrigir?')) return;
-    const td = tr.querySelector('td.conc');
     tr.querySelector('.concbar')?.remove();
+    const td = tr.querySelector('td.conc');
+    if (!td) { const cb = tr.querySelector('input[type=checkbox]'); if (cb) { cb.disabled = false; cb.focus(); } return; } // simples: libera o box
     td.className = '';
     td.innerHTML = `<input class="vnovo" inputmode="decimal" placeholder="0,00" value="${moeda(lancAtual[id]?.valor)}">`;
     td.querySelector('input').focus();
