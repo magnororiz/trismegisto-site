@@ -70,6 +70,8 @@
   .vconc { font-weight:700; color:var(--texto); font-variant-numeric:tabular-nums; }
   .btncom { margin-top:6px; font-size:12px; font-weight:700; padding:4px 11px; border-radius:999px; color:#1a1300; background:#FBBF24; border:0; box-shadow:0 0 10px rgba(251,191,36,.35); }
   .btncom:hover { background:#fcd34d; }
+  .selo.pend { cursor:pointer; color:#1a1300; background:#FBBF24; border-color:#FBBF24; padding:3px 10px; box-shadow:0 0 10px rgba(251,191,36,.35); }
+  .selo.pend:hover { background:#fcd34d; }
   .concbar { margin-top:6px; display:flex; align-items:center; gap:4px; }
   .concbar .selo { margin-left:0; }
   .selo { font-size:11px; font-weight:700; color:var(--verde); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:2px 8px; margin-left:6px; }
@@ -564,8 +566,11 @@
         const simplesConc = pess && simplesDesp && a.feito;
         let caixa = `<td style="text-align:center">${simplesDesp ? '' : box}</td>`;
         // Despesas pessoais, itens DUPLA: valor do mês atual. Com valor = Conciliado (travado, ✎ destrava); sem valor = campo para digitar.
+        // Item dupla sem valor no mês atual e com 0,00 no mês anterior: botão amarelo para conciliar 0,00 com um toque.
+        const zeroPend = pess && i.checagem === 'dupla' && a.valor == null && !(p.valor != null && Number(p.valor) !== 0);
         const concBar = (pess && i.checagem === 'dupla' && a.valor != null) || simplesConc
-          ? `<div class="concbar"><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></div>` : '';
+          ? `<div class="concbar"><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></div>`
+          : zeroPend ? `<div class="concbar"><button class="selo pend" type="button" title="Continua 0,00: toque para conciliar">Conciliar 0,00</button></div>` : '';
         if (pess && i.checagem === 'dupla') {
           caixa = a.valor != null
             ? `<td class="conc"><span class="vconc">${moeda(a.valor)}</span></td>`
@@ -613,6 +618,7 @@
       tr.querySelector('input[type=checkbox]')?.addEventListener('change', () => salvar(tr, id));
       tr.querySelector('.lapis')?.addEventListener('click', () => destravar(tr, id));
       tr.querySelector('.btncom')?.addEventListener('click', () => abrirComentarios(id));
+      tr.querySelector('.selo.pend')?.addEventListener('click', () => conciliarZero(tr, id));
       tr.querySelector('.incluir').addEventListener('click', () => incluirComentario(tr, id));
       tr.querySelector('.obs').addEventListener('keydown', (e) => { if (e.key === 'Enter') incluirComentario(tr, id); });
       tr.querySelector('.copiar')?.addEventListener('click', (e) => copiarDados(e.target, id));
@@ -680,6 +686,19 @@
     td.className = '';
     td.innerHTML = `<input class="vnovo" inputmode="decimal" placeholder="0,00" value="${moeda(lancAtual[id]?.valor)}">`;
     td.querySelector('input').focus();
+  }
+
+  // Botão amarelo "Conciliar 0,00": grava 0,00 como conciliado (só se o campo estiver vazio).
+  async function conciliarZero(tr, id) {
+    const inp = tr.querySelector('input.vnovo');
+    if (inp && inp.value.trim() !== '') { avisar(tr, 'Tem valor digitado: use "Salvar conciliação".', true); return; }
+    const a = lancAtual[id] || {};
+    const reg = { item_id: id, mes: mesParaData($('mes').value), valor: 0, feito: true,
+      pago_em: a.pago_em || new Date().toISOString().slice(0, 10), obs: a.obs ?? null, atualizado_em: new Date().toISOString() };
+    const { data, error } = await sb.from('lancamentos').upsert(reg, { onConflict: 'item_id,mes' }).select().single();
+    if (error) { avisar(tr, 'erro ao salvar', true); return; }
+    lancAtual[id] = data; (anoVals[id] ||= {})[Number(data.mes.slice(5, 7))] = 0;
+    const y = window.scrollY; desenhar(); atualizarResumo(); window.scrollTo(0, y);
   }
 
   // Salvar conciliação (Despesas pessoais): grava os valores digitados e marca como Conciliado.
