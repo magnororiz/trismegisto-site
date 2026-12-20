@@ -460,9 +460,11 @@
     const rotAnt = rotuloMes(mesAnterior($('mes').value));
     const textos = lerComentarios(i.comentarios).filter(c => c.mes === rotAnt).map(c => c.texto);
     if (p.obs && !textos.some(t => t.includes(p.obs))) textos.push(p.obs);
-    $('janTit').textContent = i.id + ' – ' + i.nome;
-    $('janSub').textContent = 'Comentários do mês anterior (' + rotAnt + ')';
-    $('janTxt').innerHTML = textos.map((t, k) => `<div class="txt"><b>Comentário ${k + 1}.</b> ${esc(t)}</div>`).join('');
+    const LONGOS = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const [mA, aA] = rotAnt.split('/');
+    $('janTit').textContent = i.id + ' – ' + i.nome + ' - ' + LONGOS[MESES.indexOf(mA)] + ' ' + aA;
+    $('janSub').textContent = '';
+    $('janTxt').innerHTML = textos.map((t, k) => `<div class="txt"><b>${k + 1}.</b> ${esc(t)}</div>`).join('');
     $('janela').style.display = 'flex';
   }
 
