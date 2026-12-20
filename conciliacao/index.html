@@ -68,10 +68,10 @@
   td input.vnovo.erro { border-color:#F87171; }
   td.conc { white-space:nowrap; }
   .vconc { font-weight:700; color:var(--texto); font-variant-numeric:tabular-nums; }
-  .btncom { margin-top:6px; font-size:12px; font-weight:700; padding:4px 11px; border-radius:999px; color:#1a1300; background:#FBBF24; border:0; box-shadow:0 0 10px rgba(251,191,36,.35); }
-  .btncom:hover { background:#fcd34d; }
-  .selo.pend { cursor:pointer; color:#1a1300; background:#FBBF24; border-color:#FBBF24; padding:3px 10px; box-shadow:0 0 10px rgba(251,191,36,.35); }
-  .selo.pend:hover { background:#fcd34d; }
+  /* Botões amarelos com o mesmo vidro do antigo aviso do mês anterior (cores vêm de .obsant) */
+  button.obsant { margin-top:6px; font-size:12px; font-weight:600; padding:4px 10px; border-radius:8px; box-shadow:none; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); cursor:pointer; }
+  button.obsant:hover { filter:brightness(1.25); }
+  .concbar button.obsant { margin-top:0; }
   .concbar { margin-top:6px; display:flex; align-items:center; gap:4px; }
   .concbar .selo { margin-left:0; }
   .selo { font-size:11px; font-weight:700; color:var(--verde); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:2px 8px; margin-left:6px; }
@@ -452,7 +452,7 @@
     const textos = lerComentarios(i.comentarios).filter(c => c.mes === rotAnt).map(c => c.texto);
     if (p.obs && !textos.some(t => t.includes(p.obs))) textos.push(p.obs);
     if (!textos.length) return '';
-    return `<div><button class="btncom" type="button" data-id="${i.id}">💬 Comentários (${textos.length})</button></div>`;
+    return `<div><button class="btncom obsant" type="button" data-id="${i.id}">💬 Comentários (${textos.length})</button></div>`;
   }
   // Janela com os comentários do mês anterior, numerados.
   function abrirComentarios(id) {
@@ -570,7 +570,7 @@
         const zeroPend = pess && i.checagem === 'dupla' && a.valor == null && !(p.valor != null && Number(p.valor) !== 0);
         const concBar = (pess && i.checagem === 'dupla' && a.valor != null) || simplesConc
           ? `<div class="concbar"><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></div>`
-          : zeroPend ? `<div class="concbar"><button class="selo pend" type="button" title="Continua 0,00: toque para conciliar">Conciliar 0,00</button></div>` : '';
+          : zeroPend ? `<div class="concbar"><button class="selo pend obsant" type="button" title="Continua 0,00: toque para conciliar">Conciliar 0,00</button></div>` : '';
         if (pess && i.checagem === 'dupla') {
           caixa = a.valor != null
             ? `<td class="conc"><span class="vconc">${moeda(a.valor)}</span></td>`
