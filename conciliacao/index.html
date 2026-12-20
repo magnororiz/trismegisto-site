@@ -99,7 +99,7 @@
   #janela .cx { background:rgba(30,41,59,.85); backdrop-filter:blur(16px); border:1px solid rgba(139,92,246,.4); border-radius:16px; max-width:460px; width:100%; max-height:80vh; overflow:auto; padding:20px 22px; box-shadow:0 0 40px rgba(139,92,246,.3); }
   #janela h3 { margin:0 0 4px; font-size:16px; color:#fff; }
   #janela .sub { margin-bottom:10px; color:#c4b5fd; }
-  #janela .txt { white-space:pre-wrap; font-size:14px; line-height:1.5; border-top:1px solid var(--borda); padding-top:12px; margin-top:12px; }
+  #janela .txt { white-space:pre-wrap; font-size:14px; line-height:1.55; border-top:1px solid var(--borda); padding-top:16px; margin-top:16px; }
   #janela .fechar { float:right; background:rgba(255,255,255,.06); color:var(--texto); border:1px solid var(--borda); padding:5px 12px; font-size:13px; box-shadow:none; }
   .doMes { margin-top:6px; font-size:12px; color:#c4b5fd; white-space:pre-wrap; }
   table.planilha a.site { padding:3px 8px; font-size:11px; }
@@ -366,6 +366,10 @@
     return lista;
   }
   // Comentários de um item num mês ("Nov/2026"). Sem mês = "Sem mês".
+  // Separa um texto em tópicos: cada linha e cada novo "Claude:" vira um comentário numerado.
+  function topicos(lista) {
+    return lista.flatMap(t => String(t).split(/\n+|(?=Claude:)/).map(x => x.trim()).filter(Boolean));
+  }
   function comentariosDoMes(i, rot) {
     return lerComentarios(i.comentarios).filter(c => c.mes === rot).map(c => c.texto);
   }
@@ -382,7 +386,7 @@
     const [mR, aR] = rot.split('/');
     $('janTit').textContent = i.id + ' – ' + i.nome + ' - ' + (rot === 'Sem mês' ? 'Sem mês' : LONGOS[MESES.indexOf(mR)] + ' ' + aR);
     $('janSub').textContent = '';
-    $('janTxt').innerHTML = textos.map((t, k) => `<div class="txt"><b>${k + 1}.</b> ${esc(t)}</div>`).join('');
+    $('janTxt').innerHTML = topicos(textos).map((t, k) => `<div class="txt"><b>${k + 1}.</b> ${esc(t)}</div>`).join('');
     $('janela').style.display = 'flex';
   }
   function fecharJanela() { $('janela').style.display = 'none'; }
@@ -456,7 +460,7 @@
     const textos = lerComentarios(i.comentarios).filter(c => c.mes === rotAnt).map(c => c.texto);
     if (p.obs && !textos.some(t => t.includes(p.obs))) textos.push(p.obs);
     if (!textos.length) return '';
-    return `<div><button class="btncom obsant" type="button" data-id="${i.id}">💬 Comentários (${textos.length})</button></div>`;
+    return `<div><button class="btncom obsant" type="button" data-id="${i.id}">💬 Comentários (${topicos(textos).length})</button></div>`;
   }
   // Janela com os comentários do mês anterior, numerados.
   function abrirComentarios(id) {
@@ -468,7 +472,7 @@
     const [mA, aA] = rotAnt.split('/');
     $('janTit').textContent = i.id + ' – ' + i.nome + ' - ' + LONGOS[MESES.indexOf(mA)] + ' ' + aA;
     $('janSub').textContent = '';
-    $('janTxt').innerHTML = textos.map((t, k) => `<div class="txt"><b>${k + 1}.</b> ${esc(t)}</div>`).join('');
+    $('janTxt').innerHTML = topicos(textos).map((t, k) => `<div class="txt"><b>${k + 1}.</b> ${esc(t)}</div>`).join('');
     $('janela').style.display = 'flex';
   }
 
