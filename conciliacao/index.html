@@ -377,9 +377,12 @@
   function abrirJanela(id, rot) {
     const i = itens.find(x => x.id === id);
     const textos = comentariosDoMes(i, rot);
-    $('janTit').textContent = i.id + ' – ' + i.nome;
-    $('janSub').textContent = rot === 'Sem mês' ? 'Anotação sem mês' : 'Anotação de ' + rot;
-    $('janTxt').innerHTML = textos.map(t => `<div class="txt">${esc(t)}</div>`).join('');
+    // Mesmo padrão da janela das abas: "nº – item - Mês Ano" e comentários numerados.
+    const LONGOS = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    const [mR, aR] = rot.split('/');
+    $('janTit').textContent = i.id + ' – ' + i.nome + ' - ' + (rot === 'Sem mês' ? 'Sem mês' : LONGOS[MESES.indexOf(mR)] + ' ' + aR);
+    $('janSub').textContent = '';
+    $('janTxt').innerHTML = textos.map((t, k) => `<div class="txt"><b>${k + 1}.</b> ${esc(t)}</div>`).join('');
     $('janela').style.display = 'flex';
   }
   function fecharJanela() { $('janela').style.display = 'none'; }
