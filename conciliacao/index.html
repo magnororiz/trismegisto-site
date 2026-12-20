@@ -63,6 +63,8 @@
   a.site:hover { background:rgba(6,182,212,.25); box-shadow:0 0 12px rgba(6,182,212,.4); }
   .salvo { font-size:12px; color:var(--verde); }
   .rolar { overflow-x:auto; border-radius:14px; }
+  /* Cabeçalho congelado (Despesas pessoais): fica no topo da tela ao rolar a página */
+  table.fixa thead th { position:sticky; top:0; z-index:5; background:rgba(11,15,25,.96); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); padding-top:10px; padding-bottom:10px; box-shadow:0 1px 0 rgba(6,182,212,.35); }
   table.planilha td, table.planilha th { font-size:12.5px; padding:8px 5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .vazio { padding:30px; text-align:center; color:var(--cinza); background:var(--vidro); border:1px solid var(--borda); border-radius:14px; }
   .dados { margin-top:7px; font-size:12px; color:#cbd5e1; background:rgba(15,23,42,.55); border:1px solid var(--borda); border-radius:10px; padding:7px 10px; white-space:pre-wrap; word-break:break-word; max-width:360px; font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
@@ -562,7 +564,7 @@
       else if (tipo === 'despesa') cab += '<th style="text-align:right">Mês anterior</th><th>Mês atual</th>';
       else cab += `<th style="text-align:right">Mês anterior</th>${temValor ? '<th>Este mês</th>' : ''}<th>Feito</th>`;
       cab += '<th>Inserir comentário</th>';
-      html += `<h2 class="secao">${esc(g)}</h2><table>
+      html += `<h2 class="secao">${esc(g)}</h2><table${g === 'Despesas pessoais' ? ' class="fixa"' : ''}>
         <thead><tr>${cab}</tr></thead>
         <tbody>${linhas}</tbody></table>`;
     });
