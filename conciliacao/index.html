@@ -68,6 +68,8 @@
   td input.vnovo.erro { border-color:#F87171; }
   td.conc { white-space:nowrap; }
   .vconc { font-weight:700; color:var(--texto); font-variant-numeric:tabular-nums; }
+  .btncom { margin-top:6px; font-size:12px; font-weight:700; padding:4px 11px; border-radius:999px; color:#1a1300; background:#FBBF24; border:0; box-shadow:0 0 10px rgba(251,191,36,.35); }
+  .btncom:hover { background:#fcd34d; }
   .concbar { margin-top:6px; display:flex; align-items:center; gap:4px; }
   .concbar .selo { margin-left:0; }
   .selo { font-size:11px; font-weight:700; color:var(--verde); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:2px 8px; margin-left:6px; }
@@ -447,7 +449,19 @@
     const rotAnt = rotuloMes(mesAnterior($('mes').value));
     const textos = lerComentarios(i.comentarios).filter(c => c.mes === rotAnt).map(c => c.texto);
     if (p.obs && !textos.some(t => t.includes(p.obs))) textos.push(p.obs);
-    return textos.map(t => `<div class="obsant">⚠ Mês anterior: ${esc(t)}</div>`).join('');
+    if (!textos.length) return '';
+    return `<div><button class="btncom" type="button" data-id="${i.id}">💬 Comentários (${textos.length})</button></div>`;
+  }
+  // Janela com os comentários do mês anterior, numerados.
+  function abrirComentarios(id) {
+    const i = itens.find(x => x.id === id), p = lancAnterior[id] || {};
+    const rotAnt = rotuloMes(mesAnterior($('mes').value));
+    const textos = lerComentarios(i.comentarios).filter(c => c.mes === rotAnt).map(c => c.texto);
+    if (p.obs && !textos.some(t => t.includes(p.obs))) textos.push(p.obs);
+    $('janTit').textContent = i.id + ' – ' + i.nome;
+    $('janSub').textContent = 'Comentários do mês anterior (' + rotAnt + ')';
+    $('janTxt').innerHTML = textos.map((t, k) => `<div class="txt"><b>Comentário ${k + 1}.</b> ${esc(t)}</div>`).join('');
+    $('janela').style.display = 'flex';
   }
 
   function itensDaAba(n) {
@@ -598,6 +612,7 @@
       tr.querySelector('.valor')?.addEventListener('change', () => salvar(tr, id));
       tr.querySelector('input[type=checkbox]')?.addEventListener('change', () => salvar(tr, id));
       tr.querySelector('.lapis')?.addEventListener('click', () => destravar(tr, id));
+      tr.querySelector('.btncom')?.addEventListener('click', () => abrirComentarios(id));
       tr.querySelector('.incluir').addEventListener('click', () => incluirComentario(tr, id));
       tr.querySelector('.obs').addEventListener('keydown', (e) => { if (e.key === 'Enter') incluirComentario(tr, id); });
       tr.querySelector('.copiar')?.addEventListener('click', (e) => copiarDados(e.target, id));
