@@ -68,6 +68,8 @@
   td input.vnovo.erro { border-color:#F87171; }
   td.conc { white-space:nowrap; }
   .vconc { font-weight:700; color:var(--texto); font-variant-numeric:tabular-nums; }
+  .concbar { margin-top:6px; display:flex; align-items:center; gap:4px; }
+  .concbar .selo { margin-left:0; }
   .selo { font-size:11px; font-weight:700; color:var(--verde); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:2px 8px; margin-left:6px; }
   .lapis { padding:2px 7px !important; margin-left:4px; font-size:12px !important; }
   .salvarconc { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end; margin:10px 0 24px; }
@@ -547,9 +549,11 @@
         const simplesDesp = tipo === 'despesa' && i.checagem === 'simples';
         let caixa = `<td style="text-align:center">${simplesDesp ? '' : box}</td>`;
         // Despesas pessoais, itens DUPLA: valor do mês atual. Com valor = Conciliado (travado, ✎ destrava); sem valor = campo para digitar.
+        const concBar = pess && i.checagem === 'dupla' && a.valor != null
+          ? `<div class="concbar"><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></div>` : '';
         if (pess && i.checagem === 'dupla') {
           caixa = a.valor != null
-            ? `<td class="conc"><span class="vconc">${moeda(a.valor)}</span><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></td>`
+            ? `<td class="conc"><span class="vconc">${moeda(a.valor)}</span></td>`
             : `<td><input class="vnovo" inputmode="decimal" placeholder="0,00"></td>`;
         }
         let meio = '';
@@ -573,7 +577,7 @@
           <td class="link">${site}</td>
           ${meio}
           ${caixa}
-          <td class="novo"><div class="linha"><input class="obs" placeholder="${rotuloMes($('mes').value)} – escreva aqui"><button class="mini incluir" type="button">+</button></div><span class="salvo"></span><div class="doMes">${htmlDoMes(i)}</div></td>
+          <td class="novo"><div class="linha"><input class="obs" placeholder="${rotuloMes($('mes').value)} – escreva aqui"><button class="mini incluir" type="button">+</button></div><span class="salvo"></span><div class="doMes">${htmlDoMes(i)}</div>${concBar}</td>
         </tr>`;
       }).join('');
       let cab = '<th>Nº</th><th>Item</th><th>Link</th>';
@@ -654,6 +658,7 @@
   function destravar(tr, id) {
     if (!confirm('Destravar o valor do item ' + id + ' para corrigir?')) return;
     const td = tr.querySelector('td.conc');
+    tr.querySelector('.concbar')?.remove();
     td.className = '';
     td.innerHTML = `<input class="vnovo" inputmode="decimal" placeholder="0,00" value="${moeda(lancAtual[id]?.valor)}">`;
     td.querySelector('input').focus();
