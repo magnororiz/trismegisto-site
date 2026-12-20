@@ -63,6 +63,16 @@
   a.site:hover { background:rgba(6,182,212,.25); box-shadow:0 0 12px rgba(6,182,212,.4); }
   .salvo { font-size:12px; color:var(--verde); }
   .rolar { overflow-x:auto; border-radius:14px; }
+  /* Despesas pessoais – valor do mês atual e botão Salvar conciliação */
+  td input.vnovo { width:120px; padding:8px; font-size:14px; background:var(--campo); border:1.5px solid rgba(251,191,36,.6); border-radius:8px; text-align:right; font-variant-numeric:tabular-nums; }
+  td input.vnovo.erro { border-color:#F87171; }
+  td.conc { white-space:nowrap; }
+  .vconc { font-weight:700; color:var(--texto); font-variant-numeric:tabular-nums; }
+  .selo { font-size:11px; font-weight:700; color:var(--verde); background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.4); border-radius:999px; padding:2px 8px; margin-left:6px; }
+  .lapis { padding:2px 7px !important; margin-left:4px; font-size:12px !important; }
+  .salvarconc { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end; margin:10px 0 24px; }
+  #msgConc { font-size:13px; color:var(--verde); }
+  #msgConc.erro { color:#F87171; }
   /* Cabeçalho congelado (Despesas pessoais): fica no topo da tela ao rolar a página */
   table.fixa thead th { position:sticky; top:0; z-index:5; background:rgba(11,15,25,.96); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); padding-top:10px; padding-bottom:10px; box-shadow:0 1px 0 rgba(6,182,212,.35); }
   table.planilha td, table.planilha th { font-size:12.5px; padding:8px 5px; white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -526,6 +536,7 @@
       const its = itens.filter(i => i.grupo === g && (!soPendentes || !lancAtual[i.id]?.feito)).sort((x, y) => x.id - y.id);
       if (!its.length) return;
       // Tipo da seção: 'saldo' (só verificado), 'despesa' (valor pago no mês anterior + comprovante) ou 'geral'.
+      const pess = g === 'Despesas pessoais';
       const tipo = g.startsWith('Conferência de saldo') ? 'saldo' : (['Despesas pessoais', 'Despesas Trismegisto'].includes(g) ? 'despesa' : 'geral');
       const temValor = tipo === 'geral' && its.some(pedeValor);
       const linhas = its.map(i => {
@@ -534,7 +545,13 @@
         const box = `<input type="checkbox" ${a.feito ? 'checked' : ''}>`;
         // Despesa simples: o box fica ao lado do valor do mês anterior ("vi que foi pago") e o mês atual fica sem box.
         const simplesDesp = tipo === 'despesa' && i.checagem === 'simples';
-        const caixa = `<td style="text-align:center">${simplesDesp ? '' : box}</td>`;
+        let caixa = `<td style="text-align:center">${simplesDesp ? '' : box}</td>`;
+        // Despesas pessoais, itens DUPLA: valor do mês atual. Com valor = Conciliado (travado, ✎ destrava); sem valor = campo para digitar.
+        if (pess && i.checagem === 'dupla') {
+          caixa = a.valor != null
+            ? `<td class="conc"><span class="vconc">${moeda(a.valor)}</span><span class="selo">✓ Conciliado</span><button class="mini lapis" type="button" title="Corrigir este valor">✎</button></td>`
+            : `<td><input class="vnovo" inputmode="decimal" placeholder="0,00"></td>`;
+        }
         let meio = '';
         if (tipo === 'despesa') {
           // Regra: 0 com box marcado = zero mesmo (sem comprovante), fica cinza.
@@ -567,18 +584,21 @@
       html += `<h2 class="secao">${esc(g)}</h2><table${g === 'Despesas pessoais' ? ' class="fixa"' : ''}>
         <thead><tr>${cab}</tr></thead>
         <tbody>${linhas}</tbody></table>`;
+      if (pess && its.some(i => i.checagem === 'dupla')) html += `<div class="salvarconc"><span id="msgConc"></span><button id="btnConc" type="button">Salvar conciliação</button></div>`;
     });
     $('lista').innerHTML = html || '<div class="vazio">Nada pendente nesta aba.</div>';
 
     document.querySelectorAll('#lista tbody tr').forEach(tr => {
       const id = Number(tr.dataset.id);
       tr.querySelector('.valor')?.addEventListener('change', () => salvar(tr, id));
-      tr.querySelector('input[type=checkbox]').addEventListener('change', () => salvar(tr, id));
+      tr.querySelector('input[type=checkbox]')?.addEventListener('change', () => salvar(tr, id));
+      tr.querySelector('.lapis')?.addEventListener('click', () => destravar(tr, id));
       tr.querySelector('.incluir').addEventListener('click', () => incluirComentario(tr, id));
       tr.querySelector('.obs').addEventListener('keydown', (e) => { if (e.key === 'Enter') incluirComentario(tr, id); });
       tr.querySelector('.copiar')?.addEventListener('click', (e) => copiarDados(e.target, id));
       tr.querySelector('.editar')?.addEventListener('click', (e) => editarDados(e.target, tr, id));
     });
+    $('btnConc')?.addEventListener('click', salvarConciliacao);
   }
 
   function desenharPlanilha() {
@@ -628,6 +648,49 @@
     tr.className = feito ? 'feito' : 'pendente';
     if (tr.querySelector('.valor')?.value) tr.querySelector('.valor').value = moeda(data.valor);
     atualizarResumo();
+  }
+
+  // ✎ : destrava um valor já conciliado para corrigir (só grava de novo no "Salvar conciliação").
+  function destravar(tr, id) {
+    if (!confirm('Destravar o valor do item ' + id + ' para corrigir?')) return;
+    const td = tr.querySelector('td.conc');
+    td.className = '';
+    td.innerHTML = `<input class="vnovo" inputmode="decimal" placeholder="0,00" value="${moeda(lancAtual[id]?.valor)}">`;
+    td.querySelector('input').focus();
+  }
+
+  // Salvar conciliação (Despesas pessoais): grava os valores digitados e marca como Conciliado.
+  async function salvarConciliacao() {
+    const msg = $('msgConc'), bt = $('btnConc');
+    msg.className = ''; msg.textContent = '';
+    const regs = [];
+    let ruim = false;
+    document.querySelectorAll('#lista tr[data-id]').forEach(tr => {
+      const id = Number(tr.dataset.id), inp = tr.querySelector('input.vnovo');
+      const a = lancAtual[id] || {};
+      let valor = null;
+      if (inp) {
+        inp.classList.remove('erro');
+        if (inp.value.trim() === '') return;
+        valor = lerValor(inp.value);
+        if (valor == null) { inp.classList.add('erro'); ruim = true; return; }
+      } else if (tr.querySelector('td.conc') && a.valor != null && !a.feito) {
+        valor = a.valor; // já tinha valor, só faltava marcar como conciliado
+      } else return;
+      regs.push({ item_id: id, mes: mesParaData($('mes').value), valor, feito: true,
+        pago_em: a.pago_em || new Date().toISOString().slice(0, 10), obs: a.obs ?? null, atualizado_em: new Date().toISOString() });
+    });
+    if (ruim) { msg.className = 'erro'; msg.textContent = 'Corrija os valores marcados em vermelho (ex.: 150,90).'; return; }
+    if (!regs.length) { msg.textContent = 'Nenhum valor novo para salvar.'; return; }
+    bt.disabled = true; msg.textContent = 'Salvando…';
+    const { data, error } = await sb.from('lancamentos').upsert(regs, { onConflict: 'item_id,mes' }).select();
+    bt.disabled = false;
+    if (error) { msg.className = 'erro'; msg.textContent = 'Erro ao salvar. Nada foi conciliado; tente de novo.'; return; }
+    data.forEach(l => { lancAtual[l.item_id] = l; (anoVals[l.item_id] ||= {})[Number(l.mes.slice(5, 7))] = l.valor; });
+    const y = window.scrollY;
+    desenhar(); atualizarResumo();
+    window.scrollTo(0, y);
+    const m2 = $('msgConc'); if (m2) m2.textContent = data.length + (data.length === 1 ? ' valor conciliado.' : ' valores conciliados.');
   }
 
   function avisar(tr, txt, erro) {
